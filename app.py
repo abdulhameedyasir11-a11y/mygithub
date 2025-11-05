@@ -13,7 +13,7 @@ print("DB_HOST:", os.getenv("DB_HOST"))
 print("DB_USER:", os.getenv("DB_USER"))
 print("DB_PASSWORD:", os.getenv("DB_PASSWORD"))
 print("DB_NAME:", os.getenv("DB_NAME"))
-print("GEMINI_API_KEY:", "AIzaSyCbURY6atiZlwqcS7yN1UY2TAZedQjavYU")
+print("GEMINI_API_KEY:", "AIzaSyAegmDcTxAUUVqqdWdp_YxGaiBCJhAcmb8")
 
 app = Flask(__name__)
 
@@ -26,7 +26,7 @@ app.config['MYSQL_DB'] = os.getenv("DB_NAME")
 mysql = MySQL(app)
 
 # --- Gemini API Key ---
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_API_KEY = "AIzaSyAegmDcTxAUUVqqdWdp_YxGaiBCJhAcmb8"
 
 # --- Homepage ---
 @app.route('/')
@@ -71,12 +71,22 @@ def send_message():
     payload = {"contents": [{"parts": [{"text": user_message}]}]}
 
     try:
-        response = requests.post(gemini_url, headers=headers, json=payload, timeout=10)
+        response = requests.post(gemini_url, headers=headers, json=payload, timeout=30)
         response.raise_for_status()
         data = response.json()
         bot_reply = data['candidates'][0]['content']['parts'][0]['text']
-    except Exception:
-        bot_reply = "Sorry, I couldn’t get a response from Gemini."
+    except requests.exceptions.HTTPError as http_err:
+        print(f"HTTP error occurred: {http_err}")
+        return jsonify({'error': f"Gemini API HTTP error: {http_err}"}), 500
+    except requests.exceptions.ConnectionError as conn_err:
+        print(f"Connection error occurred: {conn_err}")
+        return jsonify({'error': f"Gemini API connection error: {conn_err}"}), 500
+    except requests.exceptions.Timeout:
+        print(f"Request timed out")
+        return jsonify({'error': "Gemini API request timed out"}), 500
+    except Exception as e:
+        print(f"Unexpected error: {str(e)}")
+        return jsonify({'error': f"Unexpected error with Gemini API: {str(e)}"}), 500
 
     try:
         cursor = mysql.connection.cursor()
@@ -87,6 +97,7 @@ def send_message():
         mysql.connection.commit()
         cursor.close()
     except Exception as e:
+        print(f"Database error: {str(e)}")
         return jsonify({'error': f"Database error: {str(e)}"}), 500
 
     return jsonify({'reply': bot_reply})
